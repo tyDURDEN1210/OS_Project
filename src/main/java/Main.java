@@ -9,7 +9,7 @@ public class Main {
 
             String command = scanner.nextLine();
 
-            if (command.equals("exit 0")) {
+            if (command.equals("exit")) {
                 break;
             }
 
