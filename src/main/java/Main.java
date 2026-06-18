@@ -33,8 +33,12 @@ public class Main {
                 break;
             }
 
-            if (command.startsWith("echo ")) {
+            else if (command.startsWith("echo ")) {
                 System.out.println(command.substring(5));
+            }
+
+            else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
             }
 
             else if (command.startsWith("type ")) {
@@ -42,7 +46,8 @@ public class Main {
 
                 if (cmd.equals("echo")
                         || cmd.equals("exit")
-                        || cmd.equals("type")) {
+                        || cmd.equals("type")
+                        || cmd.equals("pwd")) {
 
                     System.out.println(cmd + " is a shell builtin");
                 } else {
@@ -64,7 +69,6 @@ public class Main {
 
                     List<String> processCommand = new ArrayList<>();
 
-                    // IMPORTANT: use command name, not full path
                     processCommand.add(parts[0]);
 
                     for (int i = 1; i < parts.length; i++) {
@@ -73,15 +77,14 @@ public class Main {
 
                     ProcessBuilder pb = new ProcessBuilder(processCommand);
 
-                    // Keep PATH available to child process
                     pb.environment().put("PATH", System.getenv("PATH"));
-
                     pb.redirectErrorStream(true);
 
                     Process process = pb.start();
 
-                    BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(process.getInputStream()));
+                    BufferedReader reader =
+                            new BufferedReader(
+                                    new InputStreamReader(process.getInputStream()));
 
                     String line;
 
