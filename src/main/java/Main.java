@@ -44,18 +44,30 @@ public class Main {
             }
 
             else if (command.startsWith("cd ")) {
+
                 String path = command.substring(3);
 
-                File dir = new File(path);
+                File targetDir;
 
-                if (dir.exists() && dir.isDirectory()) {
-                    currentDirectory = dir.getAbsolutePath();
+                if (new File(path).isAbsolute()) {
+                    targetDir = new File(path);
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    targetDir = new File(currentDirectory, path);
+                }
+
+                targetDir = targetDir.getCanonicalFile();
+
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    currentDirectory = targetDir.getAbsolutePath();
+                } else {
+                    System.out.println(
+                        "cd: " + path + ": No such file or directory"
+                    );
                 }
             }
 
             else if (command.startsWith("type ")) {
+
                 String cmd = command.substring(5);
 
                 if (cmd.equals("echo")
@@ -65,7 +77,9 @@ public class Main {
                         || cmd.equals("cd")) {
 
                     System.out.println(cmd + " is a shell builtin");
+
                 } else {
+
                     String executable = findExecutable(cmd);
 
                     if (executable != null) {
@@ -77,6 +91,7 @@ public class Main {
             }
 
             else {
+
                 String[] parts = command.split(" ");
                 String executable = findExecutable(parts[0]);
 
@@ -98,9 +113,8 @@ public class Main {
 
                     Process process = pb.start();
 
-                    BufferedReader reader =
-                            new BufferedReader(
-                                    new InputStreamReader(process.getInputStream()));
+                    BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(process.getInputStream()));
 
                     String line;
 
