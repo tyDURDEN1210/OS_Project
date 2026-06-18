@@ -23,55 +23,93 @@ public class Main {
     }
 
     private static List<String> parseCommand(String input) {
-    List<String> tokens = new ArrayList<>();
+        List<String> tokens = new ArrayList<>();
 
-    StringBuilder current = new StringBuilder();
+        StringBuilder current = new StringBuilder();
 
-    boolean inSingleQuotes = false;
-    boolean inDoubleQuotes = false;
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
 
-    for (int i = 0; i < input.length(); i++) {
+        for (int i = 0; i < input.length(); i++) {
 
-        char ch = input.charAt(i);
+            char ch = input.charAt(i);
 
-        // Backslash escaping outside quotes
-        if (!inSingleQuotes && !inDoubleQuotes && ch == '\\') {
-            if (i + 1 < input.length()) {
-                current.append(input.charAt(i + 1));
-                i++;
+            // inside single quotes: everything literal
+            if (inSingleQuotes) {
+                if (ch == '\'') {
+                    inSingleQuotes = false;
+                } else {
+                    current.append(ch);
+                }
+                continue;
             }
-            continue;
-        }
 
-        if (ch == '\'' && !inDoubleQuotes) {
-            inSingleQuotes = !inSingleQuotes;
-            continue;
-        }
+            // inside double quotes
+            if (inDoubleQuotes) {
 
-        if (ch == '"' && !inSingleQuotes) {
-            inDoubleQuotes = !inDoubleQuotes;
-            continue;
-        }
+                if (ch == '"') {
+                    inDoubleQuotes = false;
+                    continue;
+                }
 
-        if (Character.isWhitespace(ch)
-                && !inSingleQuotes
-                && !inDoubleQuotes) {
+                if (ch == '\\') {
 
-            if (current.length() > 0) {
-                tokens.add(current.toString());
-                current.setLength(0);
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
+
+                        if (next == '"' || next == '\\') {
+                            current.append(next);
+                            i++;
+                            continue;
+                        }
+                    }
+
+                    current.append('\\');
+                    continue;
+                }
+
+                current.append(ch);
+                continue;
             }
-        } else {
+
+            // outside quotes
+            if (ch == '\\') {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    i++;
+                }
+                continue;
+            }
+
+            if (ch == '\'') {
+                inSingleQuotes = true;
+                continue;
+            }
+
+            if (ch == '"') {
+                inDoubleQuotes = true;
+                continue;
+            }
+
+            if (Character.isWhitespace(ch)) {
+
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+
+                continue;
+            }
+
             current.append(ch);
         }
-    }
 
-    if (current.length() > 0) {
-        tokens.add(current.toString());
-    }
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
 
-    return tokens;
-}
+        return tokens;
+    }
 
     public static void main(String[] args) throws Exception {
 
@@ -137,7 +175,7 @@ public class Main {
                     currentDirectory = targetDir.getAbsolutePath();
                 } else {
                     System.out.println(
-                            "cd: " + path + ": No such file or directory"
+                        "cd: " + path + ": No such file or directory"
                     );
                 }
             }
@@ -185,8 +223,8 @@ public class Main {
                     Process process = pb.start();
 
                     BufferedReader reader =
-                            new BufferedReader(
-                                    new InputStreamReader(process.getInputStream()));
+                        new BufferedReader(
+                            new InputStreamReader(process.getInputStream()));
 
                     String line;
 
