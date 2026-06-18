@@ -9,11 +9,15 @@ public class Main {
 
             String command = scanner.nextLine();
 
-            if (command.equals("exit")) {
+            if (command.equals("exit 0")) {
                 break;
             }
 
-            System.out.println(command + ": command not found");
+            if (command.startsWith("echo ")) {
+                System.out.println(command.substring(5));
+            } else {
+                System.out.println(command + ": command not found");
+            }
         }
     }
 }
