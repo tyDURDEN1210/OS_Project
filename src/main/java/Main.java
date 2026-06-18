@@ -127,6 +127,7 @@ public class Main {
             String redirectOutFile = null;
             String redirectErrFile = null;
             boolean appendOut = false;
+            boolean appendErr = false;
             int redirectIndex = -1;
 
             for (int i = 0; i < parts.size(); i++) {
@@ -154,6 +155,16 @@ public class Main {
                 else if (token.equals("2>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
+                        appendErr = false;
+                        redirectIndex = i;
+                        break;
+                    }
+                }
+                // Matches standard error append operator
+                else if (token.equals("2>>")) {
+                    if (i + 1 < parts.size()) {
+                        redirectErrFile = parts.get(i + 1);
+                        appendErr = true;
                         redirectIndex = i;
                         break;
                     }
@@ -174,12 +185,11 @@ public class Main {
                     if (targetFile.getParentFile() != null) {
                         targetFile.getParentFile().mkdirs();
                     }
-                    // Second argument specifies whether to append contents or overwrite
                     PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, appendOut));
                     System.setOut(fileOut);
                 }
                 
-                // Handle stderr redirection
+                // Handle stderr redirection (Overwrite or Append)
                 if (redirectErrFile != null) {
                     File targetFile = new File(redirectErrFile);
                     if (!targetFile.isAbsolute()) {
@@ -188,7 +198,7 @@ public class Main {
                     if (targetFile.getParentFile() != null) {
                         targetFile.getParentFile().mkdirs();
                     }
-                    PrintStream fileErr = new PrintStream(new FileOutputStream(targetFile, false));
+                    PrintStream fileErr = new PrintStream(new FileOutputStream(targetFile, appendErr));
                     System.setErr(fileErr);
                 }
             }
@@ -289,7 +299,7 @@ public class Main {
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
 
-                    // Setup ProcessBuilder stdout dynamically based on standard vs append modes
+                    // Setup ProcessBuilder stdout dynamically
                     if (redirectOutFile != null) {
                         File targetFile = new File(redirectOutFile);
                         if (!targetFile.isAbsolute()) {
@@ -304,13 +314,17 @@ public class Main {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
 
-                    // Setup ProcessBuilder stderr
+                    // Setup ProcessBuilder stderr dynamically
                     if (redirectErrFile != null) {
                         File targetFile = new File(redirectErrFile);
                         if (!targetFile.isAbsolute()) {
                             targetFile = new File(currentDirectory, redirectErrFile);
                         }
-                        pb.redirectError(targetFile);
+                        if (appendErr) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(targetFile));
+                        } else {
+                            pb.redirectError(targetFile);
+                        }
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
