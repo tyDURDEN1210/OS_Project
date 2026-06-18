@@ -24,14 +24,12 @@ public class Main {
 
     private static List<String> parseCommand(String input) {
         List<String> tokens = new ArrayList<>();
-
         StringBuilder current = new StringBuilder();
 
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
 
         for (int i = 0; i < input.length(); i++) {
-
             char ch = input.charAt(i);
 
             // inside single quotes: everything literal
@@ -46,24 +44,20 @@ public class Main {
 
             // inside double quotes
             if (inDoubleQuotes) {
-
                 if (ch == '"') {
                     inDoubleQuotes = false;
                     continue;
                 }
 
                 if (ch == '\\') {
-
                     if (i + 1 < input.length()) {
                         char next = input.charAt(i + 1);
-
                         if (next == '"' || next == '\\') {
                             current.append(next);
                             i++;
                             continue;
                         }
                     }
-
                     current.append('\\');
                     continue;
                 }
@@ -92,12 +86,10 @@ public class Main {
             }
 
             if (Character.isWhitespace(ch)) {
-
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
                 }
-
                 continue;
             }
 
@@ -112,35 +104,74 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
-
         Scanner scanner = new Scanner(System.in);
 
+        // Keep a reference to original standard out to reset it every loop iteration
+        PrintStream originalOut = System.out;
+
         while (true) {
+            // Ensure we reset to console output at the start of every prompt loop
+            System.setOut(originalOut);
             System.out.print("$ ");
 
             String commandLine = scanner.nextLine();
-
             List<String> parts = parseCommand(commandLine);
 
             if (parts.isEmpty()) {
                 continue;
             }
 
-            String command = parts.get(0);
+            // --- REDIRECTION LOGIC ---
+            String redirectFile = null;
+            int redirectIndex = -1;
+
+            for (int i = 0; i < parts.size(); i++) {
+                String token = parts.get(i);
+                if (token.equals(">") || token.equals("1>")) {
+                    if (i + 1 < parts.size()) {
+                        redirectFile = parts.get(i + 1);
+                        redirectIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            // If a redirect was found, separate the arguments from the redirection components
+            List<String> cmdArgs = parts;
+            if (redirectIndex != -1) {
+                cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
+                
+                // Prepare the file target path relative to current custom directory if not absolute
+                File targetFile = new File(redirectFile);
+                if (!targetFile.isAbsolute()) {
+                    targetFile = new File(currentDirectory, redirectFile);
+                }
+                
+                // For builtins, we temporarily redirect Java's System.out to this file stream
+                PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, false)); // false = overwrite
+                System.setOut(fileOut);
+            }
+            // -------------------------
+
+            if (cmdArgs.isEmpty()) {
+                if (redirectIndex != -1) System.out.close();
+                continue;
+            }
+
+            String command = cmdArgs.get(0);
 
             if (command.equals("exit")) {
+                if (redirectIndex != -1) System.out.close();
                 break;
             }
 
             else if (command.equals("echo")) {
-
-                for (int i = 1; i < parts.size(); i++) {
+                for (int i = 1; i < cmdArgs.size(); i++) {
                     if (i > 1) {
                         System.out.print(" ");
                     }
-                    System.out.print(parts.get(i));
+                    System.out.print(cmdArgs.get(i));
                 }
-
                 System.out.println();
             }
 
@@ -149,20 +180,20 @@ public class Main {
             }
 
             else if (command.equals("cd")) {
-
-                if (parts.size() < 2) {
+                if (cmdArgs.size() < 2) {
+                    if (redirectIndex != -1) System.out.close();
                     continue;
                 }
 
-                String path = parts.get(1);
+                String path = cmdArgs.get(1);
 
                 if (path.equals("~")) {
                     currentDirectory = System.getenv("HOME");
+                    if (redirectIndex != -1) System.out.close();
                     continue;
                 }
 
                 File targetDir;
-
                 if (new File(path).isAbsolute()) {
                     targetDir = new File(path);
                 } else {
@@ -174,19 +205,17 @@ public class Main {
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     currentDirectory = targetDir.getAbsolutePath();
                 } else {
-                    System.out.println(
-                        "cd: " + path + ": No such file or directory"
-                    );
+                    System.out.println("cd: " + path + ": No such file or directory");
                 }
             }
 
             else if (command.equals("type")) {
-
-                if (parts.size() < 2) {
+                if (cmdArgs.size() < 2) {
+                    if (redirectIndex != -1) System.out.close();
                     continue;
                 }
 
-                String cmd = parts.get(1);
+                String cmd = cmdArgs.get(1);
 
                 if (cmd.equals("echo")
                         || cmd.equals("exit")
@@ -197,9 +226,7 @@ public class Main {
                     System.out.println(cmd + " is a shell builtin");
 
                 } else {
-
                     String executable = findExecutable(cmd);
-
                     if (executable != null) {
                         System.out.println(cmd + " is " + executable);
                     } else {
@@ -209,34 +236,39 @@ public class Main {
             }
 
             else {
-
                 String executable = findExecutable(command);
 
                 if (executable != null) {
-
-                    ProcessBuilder pb = new ProcessBuilder(parts);
-
+                    ProcessBuilder pb = new ProcessBuilder(cmdArgs);
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
-                    pb.redirectErrorStream(true);
 
-                    Process process = pb.start();
-
-                    BufferedReader reader =
-                        new BufferedReader(
-                            new InputStreamReader(process.getInputStream()));
-
-                    String line;
-
-                    while ((line = reader.readLine()) != null) {
-                        System.out.println(line);
+                    // NOTE: Do not mix redirectErrorStream(true) anymore, 
+                    // because standard errors must still dump to the terminal (System.err)
+                    
+                    if (redirectIndex != -1) {
+                        File targetFile = new File(redirectFile);
+                        if (!targetFile.isAbsolute()) {
+                            targetFile = new File(currentDirectory, redirectFile);
+                        }
+                        pb.redirectOutput(targetFile);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT); 
+                    } else {
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
+                    Process process = pb.start();
                     process.waitFor();
 
                 } else {
                     System.out.println(command + ": command not found");
                 }
+            }
+
+            // Close the file output stream cleanly if opened
+            if (redirectIndex != -1) {
+                System.out.close();
             }
         }
 
