@@ -1,7 +1,25 @@
-import java.io.File;
-import java.util.Scanner;
+import java.io.*;
+import java.util.*;
 
 public class Main {
+
+    private static String findExecutable(String cmd) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) return null;
+
+        String[] paths = pathEnv.split(File.pathSeparator);
+
+        for (String path : paths) {
+            File file = new File(path, cmd);
+
+            if (file.exists() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+
+        return null;
+    }
+
     public static void main(String[] args) throws Exception {
 
         Scanner scanner = new Scanner(System.in);
@@ -28,30 +46,49 @@ public class Main {
 
                     System.out.println(cmd + " is a shell builtin");
                 } else {
+                    String executable = findExecutable(cmd);
 
-                    String pathEnv = System.getenv("PATH");
-                    String[] paths = pathEnv.split(File.pathSeparator);
-
-                    boolean found = false;
-
-                    for (String path : paths) {
-                        File file = new File(path, cmd);
-
-                        if (file.exists() && file.canExecute()) {
-                            System.out.println(cmd + " is " + file.getAbsolutePath());
-                            found = true;
-                            break;
-                        }
-                    }
-
-                    if (!found) {
+                    if (executable != null) {
+                        System.out.println(cmd + " is " + executable);
+                    } else {
                         System.out.println(cmd + ": not found");
                     }
                 }
             }
 
             else {
-                System.out.println(command + ": command not found");
+                String[] parts = command.split(" ");
+                String executable = findExecutable(parts[0]);
+
+                if (executable != null) {
+
+                    List<String> processCommand = new ArrayList<>();
+                    processCommand.add(executable);
+
+                    for (int i = 1; i < parts.length; i++) {
+                        processCommand.add(parts[i]);
+                    }
+
+                    ProcessBuilder pb = new ProcessBuilder(processCommand);
+                    pb.redirectErrorStream(true);
+
+                    Process process = pb.start();
+
+                    BufferedReader reader =
+                            new BufferedReader(
+                                    new InputStreamReader(process.getInputStream()));
+
+                    String line;
+
+                    while ((line = reader.readLine()) != null) {
+                        System.out.println(line);
+                    }
+
+                    process.waitFor();
+
+                } else {
+                    System.out.println(command + ": command not found");
+                }
             }
         }
 
