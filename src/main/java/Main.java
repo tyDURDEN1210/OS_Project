@@ -22,6 +22,36 @@ public class Main {
         return null;
     }
 
+    private static List<String> parseCommand(String input) {
+        List<String> tokens = new ArrayList<>();
+
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+            }
+            else if (Character.isWhitespace(ch) && !inSingleQuotes) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+            }
+            else {
+                current.append(ch);
+            }
+        }
+
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
+    }
+
     public static void main(String[] args) throws Exception {
 
         Scanner scanner = new Scanner(System.in);
@@ -29,37 +59,54 @@ public class Main {
         while (true) {
             System.out.print("$ ");
 
-            String command = scanner.nextLine();
+            String commandLine = scanner.nextLine();
+
+            List<String> parts = parseCommand(commandLine);
+
+            if (parts.isEmpty()) {
+                continue;
+            }
+
+            String command = parts.get(0);
 
             if (command.equals("exit")) {
                 break;
             }
 
-            else if (command.startsWith("echo ")) {
-                System.out.println(command.substring(5));
+            else if (command.equals("echo")) {
+
+                for (int i = 1; i < parts.size(); i++) {
+                    if (i > 1) {
+                        System.out.print(" ");
+                    }
+                    System.out.print(parts.get(i));
+                }
+
+                System.out.println();
             }
 
             else if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
             }
 
-            else if (command.startsWith("cd ")) {
+            else if (command.equals("cd")) {
 
-                String path = command.substring(3);
-                File targetDir;
+                if (parts.size() < 2) {
+                    continue;
+                }
 
-                // Handle ~
+                String path = parts.get(1);
+
                 if (path.equals("~")) {
                     currentDirectory = System.getenv("HOME");
                     continue;
                 }
 
-                // Absolute path
+                File targetDir;
+
                 if (new File(path).isAbsolute()) {
                     targetDir = new File(path);
-                }
-                // Relative path
-                else {
+                } else {
                     targetDir = new File(currentDirectory, path);
                 }
 
@@ -69,13 +116,18 @@ public class Main {
                     currentDirectory = targetDir.getAbsolutePath();
                 } else {
                     System.out.println(
-                            "cd: " + path + ": No such file or directory");
+                        "cd: " + path + ": No such file or directory"
+                    );
                 }
             }
 
-            else if (command.startsWith("type ")) {
+            else if (command.equals("type")) {
 
-                String cmd = command.substring(5);
+                if (parts.size() < 2) {
+                    continue;
+                }
+
+                String cmd = parts.get(1);
 
                 if (cmd.equals("echo")
                         || cmd.equals("exit")
@@ -99,20 +151,11 @@ public class Main {
 
             else {
 
-                String[] parts = command.split(" ");
-                String executable = findExecutable(parts[0]);
+                String executable = findExecutable(command);
 
                 if (executable != null) {
 
-                    List<String> processCommand = new ArrayList<>();
-
-                    processCommand.add(parts[0]);
-
-                    for (int i = 1; i < parts.length; i++) {
-                        processCommand.add(parts[i]);
-                    }
-
-                    ProcessBuilder pb = new ProcessBuilder(processCommand);
+                    ProcessBuilder pb = new ProcessBuilder(parts);
 
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
@@ -120,7 +163,8 @@ public class Main {
 
                     Process process = pb.start();
 
-                    BufferedReader reader = new BufferedReader(
+                    BufferedReader reader =
+                        new BufferedReader(
                             new InputStreamReader(process.getInputStream()));
 
                     String line;
