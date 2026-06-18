@@ -126,17 +126,32 @@ public class Main {
             // --- REDIRECTION LOGIC ---
             String redirectOutFile = null;
             String redirectErrFile = null;
+            boolean appendOut = false;
             int redirectIndex = -1;
 
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
+                
+                // Matches standard output overwrite operators
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         redirectOutFile = parts.get(i + 1);
+                        appendOut = false;
                         redirectIndex = i;
                         break;
                     }
-                } else if (token.equals("2>")) {
+                } 
+                // Matches standard output append operators
+                else if (token.equals(">>") || token.equals("1>>")) {
+                    if (i + 1 < parts.size()) {
+                        redirectOutFile = parts.get(i + 1);
+                        appendOut = true;
+                        redirectIndex = i;
+                        break;
+                    }
+                } 
+                // Matches standard error overwrite operator
+                else if (token.equals("2>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
                         redirectIndex = i;
@@ -145,32 +160,31 @@ public class Main {
                 }
             }
 
-            // Separate actual command arguments from redirection metadata
+            // Separate actual command arguments from redirection metadata tokens
             List<String> cmdArgs = parts;
             if (redirectIndex != -1) {
                 cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
                 
-                // Handle stdout redirection if active
+                // Handle stdout redirection (Overwrite or Append)
                 if (redirectOutFile != null) {
                     File targetFile = new File(redirectOutFile);
                     if (!targetFile.isAbsolute()) {
                         targetFile = new File(currentDirectory, redirectOutFile);
                     }
-                    // Ensure parent directories exist
                     if (targetFile.getParentFile() != null) {
                         targetFile.getParentFile().mkdirs();
                     }
-                    PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, false));
+                    // Second argument specifies whether to append contents or overwrite
+                    PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, appendOut));
                     System.setOut(fileOut);
                 }
                 
-                // Handle stderr redirection if active
+                // Handle stderr redirection
                 if (redirectErrFile != null) {
                     File targetFile = new File(redirectErrFile);
                     if (!targetFile.isAbsolute()) {
                         targetFile = new File(currentDirectory, redirectErrFile);
                     }
-                    // Ensure parent directories exist
                     if (targetFile.getParentFile() != null) {
                         targetFile.getParentFile().mkdirs();
                     }
@@ -275,17 +289,22 @@ public class Main {
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
 
-                    // Setup ProcessBuilder outputs dynamically based on flags found
+                    // Setup ProcessBuilder stdout dynamically based on standard vs append modes
                     if (redirectOutFile != null) {
                         File targetFile = new File(redirectOutFile);
                         if (!targetFile.isAbsolute()) {
                             targetFile = new File(currentDirectory, redirectOutFile);
                         }
-                        pb.redirectOutput(targetFile);
+                        if (appendOut) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(targetFile));
+                        } else {
+                            pb.redirectOutput(targetFile);
+                        }
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
 
+                    // Setup ProcessBuilder stderr
                     if (redirectErrFile != null) {
                         File targetFile = new File(redirectErrFile);
                         if (!targetFile.isAbsolute()) {
@@ -304,7 +323,7 @@ public class Main {
                 }
             }
 
-            // Housekeeping: close custom files streams cleanly if opened
+            // Housekeeping: close custom streams cleanly if opened
             if (redirectOutFile != null) {
                 System.out.close();
             }
