@@ -46,12 +46,20 @@ public class Main {
             else if (command.startsWith("cd ")) {
 
                 String path = command.substring(3);
-
                 File targetDir;
 
+                // Handle ~
+                if (path.equals("~")) {
+                    currentDirectory = System.getenv("HOME");
+                    continue;
+                }
+
+                // Absolute path
                 if (new File(path).isAbsolute()) {
                     targetDir = new File(path);
-                } else {
+                }
+                // Relative path
+                else {
                     targetDir = new File(currentDirectory, path);
                 }
 
@@ -61,8 +69,7 @@ public class Main {
                     currentDirectory = targetDir.getAbsolutePath();
                 } else {
                     System.out.println(
-                        "cd: " + path + ": No such file or directory"
-                    );
+                            "cd: " + path + ": No such file or directory");
                 }
             }
 
