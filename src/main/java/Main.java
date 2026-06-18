@@ -3,6 +3,8 @@ import java.util.*;
 
 public class Main {
 
+    private static String currentDirectory = System.getProperty("user.dir");
+
     private static String findExecutable(String cmd) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -38,7 +40,19 @@ public class Main {
             }
 
             else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            }
+
+            else if (command.startsWith("cd ")) {
+                String path = command.substring(3);
+
+                File dir = new File(path);
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = dir.getAbsolutePath();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
             }
 
             else if (command.startsWith("type ")) {
@@ -47,7 +61,8 @@ public class Main {
                 if (cmd.equals("echo")
                         || cmd.equals("exit")
                         || cmd.equals("type")
-                        || cmd.equals("pwd")) {
+                        || cmd.equals("pwd")
+                        || cmd.equals("cd")) {
 
                     System.out.println(cmd + " is a shell builtin");
                 } else {
@@ -77,6 +92,7 @@ public class Main {
 
                     ProcessBuilder pb = new ProcessBuilder(processCommand);
 
+                    pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
                     pb.redirectErrorStream(true);
 
