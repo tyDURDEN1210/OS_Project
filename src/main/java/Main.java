@@ -63,20 +63,25 @@ public class Main {
                 if (executable != null) {
 
                     List<String> processCommand = new ArrayList<>();
-                    processCommand.add(executable);
+
+                    // IMPORTANT: use command name, not full path
+                    processCommand.add(parts[0]);
 
                     for (int i = 1; i < parts.length; i++) {
                         processCommand.add(parts[i]);
                     }
 
                     ProcessBuilder pb = new ProcessBuilder(processCommand);
+
+                    // Keep PATH available to child process
+                    pb.environment().put("PATH", System.getenv("PATH"));
+
                     pb.redirectErrorStream(true);
 
                     Process process = pb.start();
 
-                    BufferedReader reader =
-                            new BufferedReader(
-                                    new InputStreamReader(process.getInputStream()));
+                    BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(process.getInputStream()));
 
                     String line;
 
