@@ -106,12 +106,14 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Keep a reference to original standard out to reset it every loop iteration
+        // Keep references to original standard outputs to reset them every loop iteration
         PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
 
         while (true) {
-            // Ensure we reset to console output at the start of every prompt loop
+            // Reset streams back to console at the start of every prompt loop
             System.setOut(originalOut);
+            System.setErr(originalErr);
             System.out.print("$ ");
 
             String commandLine = scanner.nextLine();
@@ -122,46 +124,73 @@ public class Main {
             }
 
             // --- REDIRECTION LOGIC ---
-            String redirectFile = null;
+            String redirectOutFile = null;
+            String redirectErrFile = null;
             int redirectIndex = -1;
 
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
-                        redirectFile = parts.get(i + 1);
+                        redirectOutFile = parts.get(i + 1);
+                        redirectIndex = i;
+                        break;
+                    }
+                } else if (token.equals("2>")) {
+                    if (i + 1 < parts.size()) {
+                        redirectErrFile = parts.get(i + 1);
                         redirectIndex = i;
                         break;
                     }
                 }
             }
 
-            // If a redirect was found, separate the arguments from the redirection components
+            // Separate actual command arguments from redirection metadata
             List<String> cmdArgs = parts;
             if (redirectIndex != -1) {
                 cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
                 
-                // Prepare the file target path relative to current custom directory if not absolute
-                File targetFile = new File(redirectFile);
-                if (!targetFile.isAbsolute()) {
-                    targetFile = new File(currentDirectory, redirectFile);
+                // Handle stdout redirection if active
+                if (redirectOutFile != null) {
+                    File targetFile = new File(redirectOutFile);
+                    if (!targetFile.isAbsolute()) {
+                        targetFile = new File(currentDirectory, redirectOutFile);
+                    }
+                    // Ensure parent directories exist
+                    if (targetFile.getParentFile() != null) {
+                        targetFile.getParentFile().mkdirs();
+                    }
+                    PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, false));
+                    System.setOut(fileOut);
                 }
                 
-                // For builtins, we temporarily redirect Java's System.out to this file stream
-                PrintStream fileOut = new PrintStream(new FileOutputStream(targetFile, false)); // false = overwrite
-                System.setOut(fileOut);
+                // Handle stderr redirection if active
+                if (redirectErrFile != null) {
+                    File targetFile = new File(redirectErrFile);
+                    if (!targetFile.isAbsolute()) {
+                        targetFile = new File(currentDirectory, redirectErrFile);
+                    }
+                    // Ensure parent directories exist
+                    if (targetFile.getParentFile() != null) {
+                        targetFile.getParentFile().mkdirs();
+                    }
+                    PrintStream fileErr = new PrintStream(new FileOutputStream(targetFile, false));
+                    System.setErr(fileErr);
+                }
             }
             // -------------------------
 
             if (cmdArgs.isEmpty()) {
-                if (redirectIndex != -1) System.out.close();
+                if (redirectOutFile != null) System.out.close();
+                if (redirectErrFile != null) System.err.close();
                 continue;
             }
 
             String command = cmdArgs.get(0);
 
             if (command.equals("exit")) {
-                if (redirectIndex != -1) System.out.close();
+                if (redirectOutFile != null) System.out.close();
+                if (redirectErrFile != null) System.err.close();
                 break;
             }
 
@@ -181,7 +210,8 @@ public class Main {
 
             else if (command.equals("cd")) {
                 if (cmdArgs.size() < 2) {
-                    if (redirectIndex != -1) System.out.close();
+                    if (redirectOutFile != null) System.out.close();
+                    if (redirectErrFile != null) System.err.close();
                     continue;
                 }
 
@@ -189,7 +219,8 @@ public class Main {
 
                 if (path.equals("~")) {
                     currentDirectory = System.getenv("HOME");
-                    if (redirectIndex != -1) System.out.close();
+                    if (redirectOutFile != null) System.out.close();
+                    if (redirectErrFile != null) System.err.close();
                     continue;
                 }
 
@@ -205,13 +236,14 @@ public class Main {
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     currentDirectory = targetDir.getAbsolutePath();
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    System.err.println("cd: " + path + ": No such file or directory");
                 }
             }
 
             else if (command.equals("type")) {
                 if (cmdArgs.size() < 2) {
-                    if (redirectIndex != -1) System.out.close();
+                    if (redirectOutFile != null) System.out.close();
+                    if (redirectErrFile != null) System.err.close();
                     continue;
                 }
 
@@ -230,7 +262,7 @@ public class Main {
                     if (executable != null) {
                         System.out.println(cmd + " is " + executable);
                     } else {
-                        System.out.println(cmd + ": not found");
+                        System.err.println(cmd + ": not found");
                     }
                 }
             }
@@ -243,18 +275,24 @@ public class Main {
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
 
-                    // NOTE: Do not mix redirectErrorStream(true) anymore, 
-                    // because standard errors must still dump to the terminal (System.err)
-                    
-                    if (redirectIndex != -1) {
-                        File targetFile = new File(redirectFile);
+                    // Setup ProcessBuilder outputs dynamically based on flags found
+                    if (redirectOutFile != null) {
+                        File targetFile = new File(redirectOutFile);
                         if (!targetFile.isAbsolute()) {
-                            targetFile = new File(currentDirectory, redirectFile);
+                            targetFile = new File(currentDirectory, redirectOutFile);
                         }
                         pb.redirectOutput(targetFile);
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT); 
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    if (redirectErrFile != null) {
+                        File targetFile = new File(redirectErrFile);
+                        if (!targetFile.isAbsolute()) {
+                            targetFile = new File(currentDirectory, redirectErrFile);
+                        }
+                        pb.redirectError(targetFile);
+                    } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
@@ -262,13 +300,16 @@ public class Main {
                     process.waitFor();
 
                 } else {
-                    System.out.println(command + ": command not found");
+                    System.err.println(command + ": command not found");
                 }
             }
 
-            // Close the file output stream cleanly if opened
-            if (redirectIndex != -1) {
+            // Housekeeping: close custom files streams cleanly if opened
+            if (redirectOutFile != null) {
                 System.out.close();
+            }
+            if (redirectErrFile != null) {
+                System.err.close();
             }
         }
 
