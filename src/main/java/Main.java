@@ -232,6 +232,11 @@ public class Main {
                 System.out.println(currentDirectory);
             }
 
+            else if (command.equals("jobs")) {
+                // For this stage, an empty implementation is required.
+                // It produces no output and simply returns to the prompt.
+            }
+
             else if (command.equals("cd")) {
                 if (cmdArgs.size() < 2) {
                     if (redirectOutFile != null) System.out.close();
@@ -277,6 +282,7 @@ public class Main {
                         || cmd.equals("exit")
                         || cmd.equals("type")
                         || cmd.equals("pwd")
+                        || cmd.equals("jobs")
                         || cmd.equals("cd")) {
 
                     System.out.println(cmd + " is a shell builtin");
