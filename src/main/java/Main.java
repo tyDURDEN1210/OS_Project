@@ -4,7 +4,6 @@ import java.util.*;
 public class Main {
 
     private static String currentDirectory = System.getProperty("user.dir");
-    private static int nextJobNumber = 1;
 
     // Class to track background jobs
     private static class Job {
@@ -24,6 +23,19 @@ public class Main {
     }
 
     private static List<Job> backgroundJobs = new ArrayList<>();
+
+    // Dynamically finds the smallest available job number starting from 1
+    private static int getNextAvailableJobNumber() {
+        Set<Integer> activeNumbers = new HashSet<>();
+        for (Job job : backgroundJobs) {
+            activeNumbers.add(job.jobNumber);
+        }
+        int candidate = 1;
+        while (activeNumbers.contains(candidate)) {
+            candidate++;
+        }
+        return candidate;
+    }
 
     // Automatic reaping before each prompt (only displays Done jobs)
     private static void automaticReapBeforePrompt() {
@@ -290,7 +302,6 @@ public class Main {
                 int size = backgroundJobs.size();
                 List<Job> toRemove = new ArrayList<>();
                 
-                // Chronological sweep: updates statuses and outputs everything in index order
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
                     if (!job.process.isAlive()) {
@@ -315,7 +326,6 @@ public class Main {
                         toRemove.add(job);
                     }
                 }
-                // Post-display reaping cleanup
                 backgroundJobs.removeAll(toRemove);
             }
 
@@ -418,9 +428,9 @@ public class Main {
                     Process process = pb.start();
 
                     if (runInBackground) {
-                        originalOut.println("[" + nextJobNumber + "] " + process.pid());
-                        backgroundJobs.add(new Job(nextJobNumber, process.pid(), commandLine.trim(), process));
-                        nextJobNumber++;
+                        int assignedJobNum = getNextAvailableJobNumber();
+                        originalOut.println("[" + assignedJobNum + "] " + process.pid());
+                        backgroundJobs.add(new Job(assignedJobNum, process.pid(), commandLine.trim(), process));
                     } else {
                         process.waitFor();
                     }
