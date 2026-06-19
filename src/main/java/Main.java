@@ -4,6 +4,7 @@ import java.util.*;
 public class Main {
 
     private static String currentDirectory = System.getProperty("user.dir");
+    private static int nextJobNumber = 1;
 
     private static String findExecutable(String cmd) {
         String pathEnv = System.getenv("PATH");
@@ -116,6 +117,9 @@ public class Main {
             System.setErr(originalErr);
             System.out.print("$ ");
 
+            if (!scanner.hasNextLine()) {
+                break;
+            }
             String commandLine = scanner.nextLine();
             List<String> parts = parseCommand(commandLine);
 
@@ -133,7 +137,6 @@ public class Main {
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
                 
-                // Matches standard output overwrite operators
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         redirectOutFile = parts.get(i + 1);
@@ -142,7 +145,6 @@ public class Main {
                         break;
                     }
                 } 
-                // Matches standard output append operators
                 else if (token.equals(">>") || token.equals("1>>")) {
                     if (i + 1 < parts.size()) {
                         redirectOutFile = parts.get(i + 1);
@@ -151,7 +153,6 @@ public class Main {
                         break;
                     }
                 } 
-                // Matches standard error overwrite operator
                 else if (token.equals("2>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
@@ -160,7 +161,6 @@ public class Main {
                         break;
                     }
                 }
-                // Matches standard error append operator
                 else if (token.equals("2>>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
@@ -175,8 +175,23 @@ public class Main {
             List<String> cmdArgs = parts;
             if (redirectIndex != -1) {
                 cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
-                
-                // Handle stdout redirection (Overwrite or Append)
+            }
+
+            // --- BACKGROUND JOB DETECTION ---
+            boolean runInBackground = false;
+            if (!cmdArgs.isEmpty() && cmdArgs.get(cmdArgs.size() - 1).equals("&")) {
+                runInBackground = true;
+                // Create a modifiable copy if it's currently backed by subList
+                cmdArgs = new ArrayList<>(cmdArgs);
+                cmdArgs.remove(cmdArgs.size() - 1);
+            }
+
+            if (cmdArgs.isEmpty()) {
+                continue;
+            }
+
+            // Apply output streams redirection if an operator was parsed
+            if (redirectIndex != -1) {
                 if (redirectOutFile != null) {
                     File targetFile = new File(redirectOutFile);
                     if (!targetFile.isAbsolute()) {
@@ -189,7 +204,6 @@ public class Main {
                     System.setOut(fileOut);
                 }
                 
-                // Handle stderr redirection (Overwrite or Append)
                 if (redirectErrFile != null) {
                     File targetFile = new File(redirectErrFile);
                     if (!targetFile.isAbsolute()) {
@@ -203,12 +217,6 @@ public class Main {
                 }
             }
             // -------------------------
-
-            if (cmdArgs.isEmpty()) {
-                if (redirectOutFile != null) System.out.close();
-                if (redirectErrFile != null) System.err.close();
-                continue;
-            }
 
             String command = cmdArgs.get(0);
 
@@ -233,8 +241,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // For this stage, an empty implementation is required.
-                // It produces no output and simply returns to the prompt.
+                // Keep empty implementation for now
             }
 
             else if (command.equals("cd")) {
@@ -336,7 +343,15 @@ public class Main {
                     }
 
                     Process process = pb.start();
-                    process.waitFor();
+
+                    if (runInBackground) {
+                        // Print the job status line to the original console stdout
+                        originalOut.println("[" + nextJobNumber + "] " + process.pid());
+                        nextJobNumber++;
+                    } else {
+                        // Normal foreground behavior: block until finished
+                        process.waitFor();
+                    }
 
                 } else {
                     System.err.println(command + ": command not found");
