@@ -25,21 +25,18 @@ public class Main {
 
     private static List<Job> backgroundJobs = new ArrayList<>();
 
-    // Common helper to check background process exits, display them, and remove them from the table
-    private static void reapJobs() {
+    // Automatic reaping before each prompt (only displays Done jobs)
+    private static void automaticReapBeforePrompt() {
         int size = backgroundJobs.size();
         List<Job> toRemove = new ArrayList<>();
         
         for (int i = 0; i < size; i++) {
             Job job = backgroundJobs.get(i);
-            
-            // Non-blocking check to see if process exited
             if (!job.process.isAlive()) {
                 job.status = "Done";
             }
             
             if (job.status.equals("Done")) {
-                // Calculate position markers dynamically prior to reaping
                 String marker = " ";
                 if (i == size - 1) {
                     marker = "+";
@@ -164,8 +161,8 @@ public class Main {
             System.setOut(originalOut);
             System.setErr(originalErr);
             
-            // REAP POINT 1: Check, print, and collect dead background tasks right before each prompt loop
-            reapJobs();
+            // REAP POINT 1: Automatic background cleanup before prompt display
+            automaticReapBeforePrompt();
             
             System.out.print("$ ");
 
@@ -290,12 +287,15 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // REAP POINT 2: Catch any fresh job completions immediately inside 'jobs' command first
-                reapJobs();
-                
                 int size = backgroundJobs.size();
+                List<Job> toRemove = new ArrayList<>();
+                
+                // Chronological sweep: updates statuses and outputs everything in index order
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
+                    if (!job.process.isAlive()) {
+                        job.status = "Done";
+                    }
                     
                     String marker = " ";
                     if (i == size - 1) {
@@ -304,8 +304,19 @@ public class Main {
                         marker = "-";
                     }
                     
-                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
+                    String cmdStr = job.commandString;
+                    if (job.status.equals("Done") && cmdStr.endsWith(" &")) {
+                        cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                    }
+                    
+                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
+                    
+                    if (job.status.equals("Done")) {
+                        toRemove.add(job);
+                    }
                 }
+                // Post-display reaping cleanup
+                backgroundJobs.removeAll(toRemove);
             }
 
             else if (command.equals("cd")) {
