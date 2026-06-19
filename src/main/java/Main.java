@@ -253,13 +253,15 @@ public class Main {
 
             else if (command.equals("jobs")) {
                 int size = backgroundJobs.size();
+                List<Job> toRemove = new ArrayList<>();
+                
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
                     if (!job.process.isAlive()) {
                         job.status = "Done";
                     }
                     
-                    // Assign markers based on the job's position from the end
+                    // Assign markers dynamically based on the job's position
                     String marker = " ";
                     if (i == size - 1) {
                         marker = "+"; // Most recent
@@ -267,9 +269,21 @@ public class Main {
                         marker = "-"; // Second most recent
                     }
                     
-                    // Format correctly as specified: [num]marker space status(24-padded) command
-                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
+                    String cmdStr = job.commandString;
+                    // Strip the trailing '&' from command representation if process status is "Done"
+                    if (job.status.equals("Done") && cmdStr.endsWith(" &")) {
+                        cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                    }
+                    
+                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
+                    
+                    // Queue finished jobs for collection
+                    if (job.status.equals("Done")) {
+                        toRemove.add(job);
+                    }
                 }
+                // Reap dead background jobs from job table
+                backgroundJobs.removeAll(toRemove);
             }
 
             else if (command.equals("cd")) {
