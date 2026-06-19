@@ -25,6 +25,40 @@ public class Main {
 
     private static List<Job> backgroundJobs = new ArrayList<>();
 
+    // Common helper to check background process exits, display them, and remove them from the table
+    private static void reapJobs() {
+        int size = backgroundJobs.size();
+        List<Job> toRemove = new ArrayList<>();
+        
+        for (int i = 0; i < size; i++) {
+            Job job = backgroundJobs.get(i);
+            
+            // Non-blocking check to see if process exited
+            if (!job.process.isAlive()) {
+                job.status = "Done";
+            }
+            
+            if (job.status.equals("Done")) {
+                // Calculate position markers dynamically prior to reaping
+                String marker = " ";
+                if (i == size - 1) {
+                    marker = "+";
+                } else if (i == size - 2) {
+                    marker = "-";
+                }
+                
+                String cmdStr = job.commandString;
+                if (cmdStr.endsWith(" &")) {
+                    cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
+                }
+                
+                System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
+                toRemove.add(job);
+            }
+        }
+        backgroundJobs.removeAll(toRemove);
+    }
+
     private static String findExecutable(String cmd) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -129,6 +163,10 @@ public class Main {
         while (true) {
             System.setOut(originalOut);
             System.setErr(originalErr);
+            
+            // REAP POINT 1: Check, print, and collect dead background tasks right before each prompt loop
+            reapJobs();
+            
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -252,37 +290,22 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                int size = backgroundJobs.size();
-                List<Job> toRemove = new ArrayList<>();
+                // REAP POINT 2: Catch any fresh job completions immediately inside 'jobs' command first
+                reapJobs();
                 
+                int size = backgroundJobs.size();
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
-                    // Dynamically check and update status without blocking
-                    if (!job.process.isAlive()) {
-                        job.status = "Done";
-                    }
                     
-                    // Recalculate markers on the initial pre-reaping list sequence 
                     String marker = " ";
                     if (i == size - 1) {
-                        marker = "+"; // Most recent
+                        marker = "+";
                     } else if (i == size - 2) {
-                        marker = "-"; // Previous most recent
+                        marker = "-";
                     }
                     
-                    String cmdStr = job.commandString;
-                    if (job.status.equals("Done") && cmdStr.endsWith(" &")) {
-                        cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
-                    }
-                    
-                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
-                    
-                    if (job.status.equals("Done")) {
-                        toRemove.add(job);
-                    }
+                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
                 }
-                // Clear out completed processes so the next invocation doesn't track them
-                backgroundJobs.removeAll(toRemove);
             }
 
             else if (command.equals("cd")) {
