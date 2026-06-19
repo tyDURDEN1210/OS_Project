@@ -6,6 +6,25 @@ public class Main {
     private static String currentDirectory = System.getProperty("user.dir");
     private static int nextJobNumber = 1;
 
+    // Class to track background jobs
+    private static class Job {
+        int jobNumber;
+        long pid;
+        String commandString;
+        String status;
+        Process process;
+
+        Job(int jobNumber, long pid, String commandString, Process process) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.commandString = commandString;
+            this.status = "Running";
+            this.process = process;
+        }
+    }
+
+    private static List<Job> backgroundJobs = new ArrayList<>();
+
     private static String findExecutable(String cmd) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv == null) return null;
@@ -33,7 +52,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            // inside single quotes: everything literal
             if (inSingleQuotes) {
                 if (ch == '\'') {
                     inSingleQuotes = false;
@@ -43,7 +61,6 @@ public class Main {
                 continue;
             }
 
-            // inside double quotes
             if (inDoubleQuotes) {
                 if (ch == '"') {
                     inDoubleQuotes = false;
@@ -67,7 +84,6 @@ public class Main {
                 continue;
             }
 
-            // outside quotes
             if (ch == '\\') {
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(i + 1));
@@ -107,12 +123,10 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Keep references to original terminal outputs to reset them every loop iteration
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
         while (true) {
-            // Reset streams back to console at the start of every prompt loop
             System.setOut(originalOut);
             System.setErr(originalErr);
             System.out.print("$ ");
@@ -171,7 +185,6 @@ public class Main {
                 }
             }
 
-            // Separate actual command arguments from redirection metadata tokens
             List<String> cmdArgs = parts;
             if (redirectIndex != -1) {
                 cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
@@ -189,7 +202,6 @@ public class Main {
                 continue;
             }
 
-            // Apply output streams redirection if an operator was parsed
             if (redirectIndex != -1) {
                 if (redirectOutFile != null) {
                     File targetFile = new File(redirectOutFile);
@@ -240,7 +252,19 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Keep empty implementation
+                for (int i = 0; i < backgroundJobs.size(); i++) {
+                    Job job = backgroundJobs.get(i);
+                    // Update status dynamically if process has completed
+                    if (!job.process.isAlive()) {
+                        job.status = "Done";
+                    }
+                    
+                    // Determine the marker (+ for the most recent job)
+                    String marker = (i == backgroundJobs.size() - 1) ? "+" : " ";
+                    
+                    // Format matching requirements: [num]marker  %-24s%s
+                    System.out.printf("[%d]%s  %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
+                }
             }
 
             else if (command.equals("cd")) {
@@ -311,7 +335,6 @@ public class Main {
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
 
-                    // Setup ProcessBuilder stdout 
                     if (redirectOutFile != null) {
                         File targetFile = new File(redirectOutFile);
                         if (!targetFile.isAbsolute()) {
@@ -323,11 +346,9 @@ public class Main {
                             pb.redirectOutput(targetFile);
                         }
                     } else {
-                        // Inherit current shell terminal streams
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
 
-                    // Setup ProcessBuilder stderr
                     if (redirectErrFile != null) {
                         File targetFile = new File(redirectErrFile);
                         if (!targetFile.isAbsolute()) {
@@ -339,18 +360,18 @@ public class Main {
                             pb.redirectError(targetFile);
                         }
                     } else {
-                        // Inherit current shell terminal streams
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = pb.start();
 
                     if (runInBackground) {
-                        // Background job status printed straight to terminal out
                         originalOut.println("[" + nextJobNumber + "] " + process.pid());
+                        
+                        // Register job in our active background jobs list
+                        backgroundJobs.add(new Job(nextJobNumber, process.pid(), commandLine.trim(), process));
                         nextJobNumber++;
                     } else {
-                        // Foreground execution blocks until process exits
                         process.waitFor();
                     }
 
@@ -359,7 +380,6 @@ public class Main {
                 }
             }
 
-            // Housekeeping: close custom streams cleanly if opened
             if (redirectOutFile != null) {
                 System.out.close();
             }
