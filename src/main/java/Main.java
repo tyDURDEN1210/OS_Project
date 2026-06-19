@@ -11,7 +11,7 @@ public class Main {
         long pid;
         String commandString;
         String status;
-        Process process;
+        Process process; // Holds the main process (or the last process in a pipeline)
 
         Job(int jobNumber, long pid, String commandString, Process process) {
             this.jobNumber = jobNumber;
@@ -163,6 +163,104 @@ public class Main {
         return tokens;
     }
 
+    // Process single command segments to handle individual command redirections
+    private static ProcessBuilder createProcessBuilder(List<String> parts) throws Exception {
+        String redirectOutFile = null;
+        String redirectErrFile = null;
+        boolean appendOut = false;
+        boolean appendErr = false;
+        int redirectIndex = -1;
+
+        for (int i = 0; i < parts.size(); i++) {
+            String token = parts.get(i);
+            if (token.equals(">") || token.equals("1>")) {
+                if (i + 1 < parts.size()) {
+                    redirectOutFile = parts.get(i + 1);
+                    appendOut = false;
+                    redirectIndex = i;
+                    break;
+                }
+            } else if (token.equals(">>") || token.equals("1>>")) {
+                if (i + 1 < parts.size()) {
+                    redirectOutFile = parts.get(i + 1);
+                    appendOut = true;
+                    redirectIndex = i;
+                    break;
+                }
+            } else if (token.equals("2>")) {
+                if (i + 1 < parts.size()) {
+                    redirectErrFile = parts.get(i + 1);
+                    appendErr = false;
+                    redirectIndex = i;
+                    break;
+                }
+            } else if (token.equals("2>>")) {
+                if (i + 1 < parts.size()) {
+                    redirectErrFile = parts.get(i + 1);
+                    appendErr = true;
+                    redirectIndex = i;
+                    break;
+                }
+            }
+        }
+
+        List<String> cmdArgs = parts;
+        if (redirectIndex != -1) {
+            cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
+        }
+
+        if (cmdArgs.isEmpty()) return null;
+
+        String command = cmdArgs.get(0);
+        String executable = findExecutable(command);
+        if (executable == null) {
+            System.err.println(command + ": command not found");
+            return null;
+        }
+
+        ProcessBuilder pb = new ProcessBuilder(cmdArgs);
+        pb.directory(new File(currentDirectory));
+        pb.environment().put("PATH", System.getenv("PATH"));
+
+        // Output Redirection config
+        if (redirectOutFile != null) {
+            File targetFile = new File(redirectOutFile);
+            if (!targetFile.isAbsolute()) {
+                targetFile = new File(currentDirectory, redirectOutFile);
+            }
+            if (targetFile.getParentFile() != null) {
+                targetFile.getParentFile().mkdirs();
+            }
+            if (appendOut) {
+                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(targetFile));
+            } else {
+                pb.redirectOutput(targetFile);
+            }
+        } else {
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        // Error Redirection config
+        if (redirectErrFile != null) {
+            File targetFile = new File(redirectErrFile);
+            if (!targetFile.isAbsolute()) {
+                targetFile = new File(currentDirectory, redirectErrFile);
+            }
+            if (targetFile.getParentFile() != null) {
+                targetFile.getParentFile().mkdirs();
+            }
+            if (appendErr) {
+                pb.redirectError(ProcessBuilder.Redirect.appendTo(targetFile));
+            } else {
+                pb.redirectError(targetFile);
+            }
+        } else {
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        return pb;
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -173,7 +271,6 @@ public class Main {
             System.setOut(originalOut);
             System.setErr(originalErr);
             
-            // REAP POINT 1: Automatic background cleanup before prompt display
             automaticReapBeforePrompt();
             
             System.out.print("$ ");
@@ -188,7 +285,65 @@ public class Main {
                 continue;
             }
 
-            // --- REDIRECTION LOGIC ---
+            // Check for background task global flag at the very end
+            boolean runInBackground = false;
+            if (parts.get(parts.size() - 1).equals("&")) {
+                runInBackground = true;
+                parts = new ArrayList<>(parts);
+                parts.remove(parts.size() - 1);
+            }
+
+            if (parts.isEmpty()) {
+                continue;
+            }
+
+            // --- PIPELINE DETECTION ---
+            int pipeIndex = -1;
+            for (int i = 0; i < parts.size(); i++) {
+                if (parts.get(i).equals("|")) {
+                    pipeIndex = i;
+                    break;
+                }
+            }
+
+            if (pipeIndex != -1) {
+                List<String> leftParts = parts.subList(0, pipeIndex);
+                List<String> rightParts = parts.subList(pipeIndex + 1, parts.size());
+
+                ProcessBuilder pb1 = createProcessBuilder(leftParts);
+                ProcessBuilder pb2 = createProcessBuilder(rightParts);
+
+                if (pb1 == null || pb2 == null) {
+                    continue;
+                }
+
+                // Pipelines require connecting the stdout of command 1 to stdin of command 2.
+                // We clear individual INHERIT settings so the pipeline can route correctly.
+                if (pb1.redirectOutput() == ProcessBuilder.Redirect.INHERIT) {
+                    pb1.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                }
+                if (pb2.redirectInput() == ProcessBuilder.Redirect.INHERIT) {
+                    pb2.redirectInput(ProcessBuilder.Redirect.PIPE);
+                }
+
+                List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
+                Process lastProcess = processes.get(processes.size() - 1);
+
+                if (runInBackground) {
+                    int assignedJobNum = getNextAvailableJobNumber();
+                    originalOut.println("[" + assignedJobNum + "] " + lastProcess.pid());
+                    backgroundJobs.add(new Job(assignedJobNum, lastProcess.pid(), commandLine.trim(), lastProcess));
+                } else {
+                    for (Process p : processes) {
+                        p.waitFor();
+                    }
+                }
+                continue;
+            }
+            // --------------------------
+
+            // --- REGULAR (NON-PIPE) COMMAND FLOW ---
+            // Extract the same redirection settings we always had for individual custom builtins
             String redirectOutFile = null;
             String redirectErrFile = null;
             boolean appendOut = false;
@@ -197,7 +352,6 @@ public class Main {
 
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
-                
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         redirectOutFile = parts.get(i + 1);
@@ -205,24 +359,21 @@ public class Main {
                         redirectIndex = i;
                         break;
                     }
-                } 
-                else if (token.equals(">>") || token.equals("1>>")) {
+                } else if (token.equals(">>") || token.equals("1>>")) {
                     if (i + 1 < parts.size()) {
                         redirectOutFile = parts.get(i + 1);
                         appendOut = true;
                         redirectIndex = i;
                         break;
                     }
-                } 
-                else if (token.equals("2>")) {
+                } else if (token.equals("2>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
                         appendErr = false;
                         redirectIndex = i;
                         break;
                     }
-                }
-                else if (token.equals("2>>")) {
+                } else if (token.equals("2>>")) {
                     if (i + 1 < parts.size()) {
                         redirectErrFile = parts.get(i + 1);
                         appendErr = true;
@@ -235,21 +386,7 @@ public class Main {
             List<String> cmdArgs = parts;
             if (redirectIndex != -1) {
                 cmdArgs = new ArrayList<>(parts.subList(0, redirectIndex));
-            }
-
-            // --- BACKGROUND JOB DETECTION ---
-            boolean runInBackground = false;
-            if (!cmdArgs.isEmpty() && cmdArgs.get(cmdArgs.size() - 1).equals("&")) {
-                runInBackground = true;
-                cmdArgs = new ArrayList<>(cmdArgs);
-                cmdArgs.remove(cmdArgs.size() - 1);
-            }
-
-            if (cmdArgs.isEmpty()) {
-                continue;
-            }
-
-            if (redirectIndex != -1) {
+                
                 if (redirectOutFile != null) {
                     File targetFile = new File(redirectOutFile);
                     if (!targetFile.isAbsolute()) {
@@ -274,7 +411,6 @@ public class Main {
                     System.setErr(fileErr);
                 }
             }
-            // -------------------------
 
             String command = cmdArgs.get(0);
 
@@ -390,43 +526,9 @@ public class Main {
             }
 
             else {
-                String executable = findExecutable(command);
-
-                if (executable != null) {
-                    ProcessBuilder pb = new ProcessBuilder(cmdArgs);
-                    pb.directory(new File(currentDirectory));
-                    pb.environment().put("PATH", System.getenv("PATH"));
-
-                    if (redirectOutFile != null) {
-                        File targetFile = new File(redirectOutFile);
-                        if (!targetFile.isAbsolute()) {
-                            targetFile = new File(currentDirectory, redirectOutFile);
-                        }
-                        if (appendOut) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(targetFile));
-                        } else {
-                            pb.redirectOutput(targetFile);
-                        }
-                    } else {
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                    }
-
-                    if (redirectErrFile != null) {
-                        File targetFile = new File(redirectErrFile);
-                        if (!targetFile.isAbsolute()) {
-                            targetFile = new File(currentDirectory, redirectErrFile);
-                        }
-                        if (appendErr) {
-                            pb.redirectError(ProcessBuilder.Redirect.appendTo(targetFile));
-                        } else {
-                            pb.redirectError(targetFile);
-                        }
-                    } else {
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    }
-
+                ProcessBuilder pb = createProcessBuilder(parts);
+                if (pb != null) {
                     Process process = pb.start();
-
                     if (runInBackground) {
                         int assignedJobNum = getNextAvailableJobNumber();
                         originalOut.println("[" + assignedJobNum + "] " + process.pid());
@@ -434,9 +536,6 @@ public class Main {
                     } else {
                         process.waitFor();
                     }
-
-                } else {
-                    System.err.println(command + ": command not found");
                 }
             }
 
@@ -447,7 +546,5 @@ public class Main {
                 System.err.close();
             }
         }
-
-        scanner.close();
     }
 }
