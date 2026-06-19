@@ -257,32 +257,31 @@ public class Main {
                 
                 for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
+                    // Dynamically check and update status without blocking
                     if (!job.process.isAlive()) {
                         job.status = "Done";
                     }
                     
-                    // Assign markers dynamically based on the job's position
+                    // Recalculate markers on the initial pre-reaping list sequence 
                     String marker = " ";
                     if (i == size - 1) {
                         marker = "+"; // Most recent
                     } else if (i == size - 2) {
-                        marker = "-"; // Second most recent
+                        marker = "-"; // Previous most recent
                     }
                     
                     String cmdStr = job.commandString;
-                    // Strip the trailing '&' from command representation if process status is "Done"
                     if (job.status.equals("Done") && cmdStr.endsWith(" &")) {
                         cmdStr = cmdStr.substring(0, cmdStr.length() - 2);
                     }
                     
                     System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, cmdStr);
                     
-                    // Queue finished jobs for collection
                     if (job.status.equals("Done")) {
                         toRemove.add(job);
                     }
                 }
-                // Reap dead background jobs from job table
+                // Clear out completed processes so the next invocation doesn't track them
                 backgroundJobs.removeAll(toRemove);
             }
 
