@@ -107,7 +107,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Keep references to original standard outputs to reset them every loop iteration
+        // Keep references to original terminal outputs to reset them every loop iteration
         PrintStream originalOut = System.out;
         PrintStream originalErr = System.err;
 
@@ -181,7 +181,6 @@ public class Main {
             boolean runInBackground = false;
             if (!cmdArgs.isEmpty() && cmdArgs.get(cmdArgs.size() - 1).equals("&")) {
                 runInBackground = true;
-                // Create a modifiable copy if it's currently backed by subList
                 cmdArgs = new ArrayList<>(cmdArgs);
                 cmdArgs.remove(cmdArgs.size() - 1);
             }
@@ -241,7 +240,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Keep empty implementation for now
+                // Keep empty implementation
             }
 
             else if (command.equals("cd")) {
@@ -312,7 +311,7 @@ public class Main {
                     pb.directory(new File(currentDirectory));
                     pb.environment().put("PATH", System.getenv("PATH"));
 
-                    // Setup ProcessBuilder stdout dynamically
+                    // Setup ProcessBuilder stdout 
                     if (redirectOutFile != null) {
                         File targetFile = new File(redirectOutFile);
                         if (!targetFile.isAbsolute()) {
@@ -324,10 +323,11 @@ public class Main {
                             pb.redirectOutput(targetFile);
                         }
                     } else {
+                        // Inherit current shell terminal streams
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
 
-                    // Setup ProcessBuilder stderr dynamically
+                    // Setup ProcessBuilder stderr
                     if (redirectErrFile != null) {
                         File targetFile = new File(redirectErrFile);
                         if (!targetFile.isAbsolute()) {
@@ -339,17 +339,18 @@ public class Main {
                             pb.redirectError(targetFile);
                         }
                     } else {
+                        // Inherit current shell terminal streams
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = pb.start();
 
                     if (runInBackground) {
-                        // Print the job status line to the original console stdout
+                        // Background job status printed straight to terminal out
                         originalOut.println("[" + nextJobNumber + "] " + process.pid());
                         nextJobNumber++;
                     } else {
-                        // Normal foreground behavior: block until finished
+                        // Foreground execution blocks until process exits
                         process.waitFor();
                     }
 
