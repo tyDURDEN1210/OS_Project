@@ -229,7 +229,7 @@ public class Main {
             System.setOut(new PrintStream(new FileOutputStream(targetFile, info.appendOut)));
         }
         if (info.redirectErrFile != null) {
-            File targetFile = new File(redirectErrFile);
+            File targetFile = new File(info.redirectErrFile);
             if (!targetFile.isAbsolute()) targetFile = new File(currentDirectory, info.redirectErrFile);
             if (targetFile.getParentFile() != null) targetFile.getParentFile().mkdirs();
             System.setErr(new PrintStream(new FileOutputStream(targetFile, info.appendErr)));
@@ -326,7 +326,7 @@ public class Main {
             String cmd = cmdArgs.get(1);
             if (isBuiltin(cmd)) {
                 System.out.println(cmd + " is a shell builtin");
-            } {
+            } else { // Fixed syntax error here
                 String executable = findExecutable(cmd);
                 if (executable != null) {
                     System.out.println(cmd + " is " + executable);
@@ -415,7 +415,6 @@ public class Main {
                     continue;
                 }
 
-                // Explicitly chain pipeline redirection protocols
                 for (int i = 0; i < builders.size(); i++) {
                     ProcessBuilder pb = builders.get(i);
                     if (i < builders.size() - 1) {
