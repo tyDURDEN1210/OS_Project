@@ -252,18 +252,23 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                for (int i = 0; i < backgroundJobs.size(); i++) {
+                int size = backgroundJobs.size();
+                for (int i = 0; i < size; i++) {
                     Job job = backgroundJobs.get(i);
-                    // Update status dynamically if process has completed
                     if (!job.process.isAlive()) {
                         job.status = "Done";
                     }
                     
-                    // Determine the marker (+ for the most recent job)
-                    String marker = (i == backgroundJobs.size() - 1) ? "+" : " ";
+                    // Assign markers based on the job's position from the end
+                    String marker = " ";
+                    if (i == size - 1) {
+                        marker = "+"; // Most recent
+                    } else if (i == size - 2) {
+                        marker = "-"; // Second most recent
+                    }
                     
-                    // Format matching requirements: [num]marker  %-24s%s
-                    System.out.printf("[%d]%s  %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
+                    // Format correctly as specified: [num]marker space status(24-padded) command
+                    System.out.printf("[%d]%s %-24s%s%n", job.jobNumber, marker, job.status, job.commandString);
                 }
             }
 
@@ -367,8 +372,6 @@ public class Main {
 
                     if (runInBackground) {
                         originalOut.println("[" + nextJobNumber + "] " + process.pid());
-                        
-                        // Register job in our active background jobs list
                         backgroundJobs.add(new Job(nextJobNumber, process.pid(), commandLine.trim(), process));
                         nextJobNumber++;
                     } else {
